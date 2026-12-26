@@ -1,15 +1,3 @@
-"""NDeF-DIC research pipeline package."""
+"""NDeF-DIC: continuous reference surfaces and 3-D displacement."""
 
-__version__ = "0.1.0"
-
-from .dense import DepthInitConfig, SfMDepthFiLMNet, run_model_init
-from .sfm.reference_sfm import reference_sfm_exists, run_reference_sfm
-
-__all__ = [
-    "__version__",
-    "reference_sfm_exists",
-    "run_reference_sfm",
-    "DepthInitConfig",
-    "SfMDepthFiLMNet",
-    "run_model_init",
-]
+__version__ = "2.0.0"

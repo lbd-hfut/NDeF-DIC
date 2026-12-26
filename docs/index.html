@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NDeF-DIC · 试件与相机</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:28px 3%;max-width:1700px;background:#f4f7f8;color:#122d42;font:15px/1.65 "Microsoft YaHei",sans-serif}h1{font-size:26px;letter-spacing:1px;margin:0 0 15px}header,nav,.row,footer{display:flex;gap:10px;flex-wrap:wrap;align-items:center}header,.row{justify-content:space-between}
+button,select,a{background:white;border:1px solid #ccd9df;color:#17415a;padding:8px 14px;border-radius:6px;font:inherit;text-decoration:none;cursor:pointer}button:hover,a:hover{background:#e3eef0}button.sel{background:#096e68;color:white;border-color:#096e68}
+main{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:20px 0}section{background:white;border:1px solid #dae4e6;border-radius:10px;overflow:hidden}h2{font-size:17px;margin:0}.row{padding:12px 15px}canvas,img{display:block;width:100%;aspect-ratio:4/3}canvas{cursor:grab;touch-action:none;background:#eaf1f2}img{object-fit:contain;background:black}
+small,footer{color:#506a79}small{font-size:13px}.chip{display:inline-block;width:11px;height:11px;margin:0 4px 0 8px;border-radius:50%}#cams button{padding:3px 8px;font-size:13px}#cams{gap:4px;padding:13px}#stats{padding:10px 16px;background:#e3f1ed;border-radius:7px;font-size:16px}footer{margin-top:12px} @media(max-width:950px){main{grid-template-columns:1fr}}
+canvas{touch-action:none}nav,header,.row{flex-wrap:wrap}header h1{margin:0 auto 0 0}header{margin-bottom:20px}header small{margin-right:auto}
+@media(max-width:850px){main{grid-template-columns:1fr;gap:10px}body{font-size:14px;padding:16px}h1{font-size:21px}button,select,a{padding:6px 9px}header small{width:100%}#cams button{min-width:34px;min-height:34px}}
+</style>
+<header><h1>NDeF-DIC　/　试件与相机</h1><small>理论针孔相机　·　1440 × 1080　·　相机中心距原点 480 mm</small><a href="NDeF-DIC.pdf">位移图集 PDF</a><a href="https://github.com/lbd-hfut/NDeF-DIC">GitHub</a></header>
+<nav><select id="spec" aria-label="试件"></select><button id="ring">环绕布置</button><button id="side">单侧布置</button><button id="ref">参考帧</button><button id="def">变形帧</button><button id="zoom">放大试件</button><button id="reset">复位</button></nav>
+<main>
+<section><div class="row"><h2>材料点与相机方位</h2><label><input id="roi" type="checkbox" checked>只看测量面</label><small>拖动旋转，滚轮缩放</small></div>
+<canvas id="orbit" width="960" height="720"></canvas>
+<div class="row"><small>合格视角数 <i class="chip" style="background:#9caeba"></i>0 <i class="chip" style="background:#ce5935"></i>1 <i class="chip" style="background:#d4a245"></i>2 <i class="chip" style="background:#008579"></i>≥ 3</small></div></section>
+<section><div class="row"><h2 id="title"></h2><a id="raw" target="_blank" rel="noopener">打开无损散斑图</a></div>
+<img id="frame" alt="试件散斑图像"><nav id="cams"></nav></section></main>
+<div id="stats"></div><footer>左图显示 60,000 个按面积抽取的材料点，橙色相机对应右图。视角计数要求无遮挡且入射余弦大于 0.45。覆盖率按整个试件表面统计。此处展示仿真输入。求解结果与误差见位移图集。</footer>
+<script src="assets/scenes.js"></script>
+<script>
+const el=id=>document.getElementById(id),cv=el('orbit'),ctx=cv.getContext('2d');
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let scene=0,rig='around',step=0,cam=0,yaw=-.62,pitch=.52,scale=.637,points,counts,centers,drag;
+function project(x,y,z){
+ const u=x*Math.cos(yaw)-z*Math.sin(yaw),z0=x*Math.sin(yaw)+z*Math.cos(yaw);
+ return [480+scale*u,360-scale*(y*Math.cos(pitch)-z0*Math.sin(pitch)),z0*Math.cos(pitch)+y*Math.sin(pitch)]
+}
+function line(a,b,color,width=1){
+ ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a.slice(0,2));ctx.lineTo(...b.slice(0,2));ctx.stroke()
+}
+function draw(){
+ ctx.clearRect(0,0,960,720);
+ const O=[480,360],names=['X','Y','Z'];
+ for(let i=0;i<3;i++){
+  const t=[0,0,0];t[i]=Math.min(220,260/scale);
+  const p=project(...t);line(O,p,'#7598a9',2);ctx.font='18px sans-serif';ctx.fillStyle='#34576e';ctx.fillText(names[i],p[0]+6,p[1]-4)
+ }
+ const cameras=centers.map(c=>project(...c));
+ cameras.forEach((p,i)=>line(p,O,i===cam?'#db612c':'#7896aa70',i===cam?3:1.4));
+ const colors=['#9caeba','#ce5935','#d4a245','#008579'];
+ const img=ctx.getImageData(0,0,960,720),pixels=new Uint32Array(img.data.buffer);
+ const zbuf=new Float32Array(pixels.length).fill(-Infinity);
+ const ink=colors.map(s=>{let k=parseInt(s.slice(1),16);return 0xff000000|((k&255)<<16)|(k&65280)|(k>>16)});
+ const r=Math.min(3,Math.floor(scale*.7));
+ const onlyMeasured=el('roi').checked;
+ for(let i=0;i<counts.length/2;i++){
+  if(onlyMeasured && counts[2*i+step]<2) continue;
+  let j=6*i+3*step;let [x,y,z]=project(points[j]*.01,points[j+1]*.01,points[j+2]*.01);
+  x=Math.round(x);y=Math.round(y);
+  if(x<r||y<r||x>=960-r||y>=720-r)continue;
+  const col=ink[Math.min(3,counts[2*i+step])];
+  for(let v=y-r;v<=y+r;v++)for(let u=x-r;u<=x+r;u++){
+   const k=960*v+u;if(z>zbuf[k]){zbuf[k]=z;pixels[k]=col}
+  }
+ }
+ ctx.putImageData(img,0,0);
+ cameras.forEach(([x,y],i)=>{
+  ctx.fillStyle=i===cam?'#c7481b':'#18425e';ctx.beginPath();ctx.arc(x,y,16,0,7);ctx.fill();
+  ctx.fillStyle='white';ctx.textAlign='center';ctx.font='bold 16px sans-serif';ctx.fillText(i,x,y+5)
+ })
+}
+function update(){
+ const s=data[scene],entry=s.rigs.find(r=>r.layout===rig)||s.rigs[0];
+ rig=entry.layout;centers=entry.C;
+ el('spec').value=scene;
+ if(location.protocol.startsWith('http'))history.replaceState(null,'','#'+s.name+'/'+rig);
+ el('ring').hidden=!s.rigs.some(r=>r.layout==='around');
+ points=new Int16Array(bytes(s.p).buffer);counts=bytes(entry.counts);
+ el('title').textContent=s.label+'  /  相机 '+cam+'  ·  '+(step?'变形帧':'参考帧');
+ el('frame').src=el('raw').href='assets/'+s.name+'/'+entry.layout+'/images/cam_'+cam+'/'+(step?'002':'001')+'.webp';
+ ['ring','side','ref','def'].forEach((id,i)=>el(id).classList.toggle('sel',i<2?rig===['around','side'][i]:step===i-2));
+ [...el('cams').children].forEach((b,i)=>b.classList.toggle('sel',i===cam));
+ const pct=k=>(100*counts.filter((n,i)=>i%2===step&&n>=k).length/(counts.length/2)).toFixed(2)+'%';
+ el('stats').textContent=s.kind+'测量面 · '+entry.scope+'　·　当前帧双目及以上覆盖 '+pct(2)+'　·　三目及以上覆盖 '+pct(3)+'　·　两帧共用至少两台相机 '+entry.both.toFixed(2)+'%';
+ draw();
+}
+data.forEach((s,i)=>el('spec').add(new Option(s.label,i)));
+el('spec').onchange=e=>{scene=+e.target.value;if(data[scene].rigs.length===1){rig='side';cam=6}update()};
+el('roi').onchange=draw;
+for(let i=0;i<12;i++){let b=document.createElement('button');b.textContent=i;b.onclick=()=>{cam=i;update()};el('cams').append(b)}
+el('ring').onclick=()=>{rig='around';cam=0;update()};el('side').onclick=()=>{rig='side';cam=6;update()};
+el('ref').onclick=()=>{step=0;update()};el('def').onclick=()=>{step=1;update()};
+el('zoom').onclick=()=>{scale=3.85;draw()};el('reset').onclick=()=>{yaw=-.62;pitch=.52;scale=.637;draw()};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
+cv.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.009;pitch=Math.max(-1.55,Math.min(1.55,pitch+(e.clientY-drag[1])*.009));drag=[e.clientX,e.clientY];draw()};
+cv.onpointerup=cv.onpointercancel=()=>drag=null;
+cv.onwheel=e=>{e.preventDefault();scale=Math.max(.45,Math.min(8,scale*Math.exp(-e.deltaY*.0015)));draw()};
+function openCase(){
+ const [name,layout]=location.hash.slice(1).split('/');
+ const i=data.findIndex(s=>s.name===name);
+ if(i>=0){scene=i;rig=layout;cam=layout==='side'?6:0}
+ update()
+}
+window.addEventListener('hashchange',openCase);
+openCase();
+</script></html>
