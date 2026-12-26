@@ -54,13 +54,15 @@ def run(case, out, quick=False):
     if (gt / "measurement_mask.npz").exists():
         from .rays import RayIntersections
 
-        ref = evaluation.reference(case, out, cam)
+        ref = evaluation.reference(case, cam)
         xyz, normals, mask, d = evaluation.region(gt, "paired")
         ids = np.flatnonzero(mask)
         loc = np.searchsorted(ref["sample_id"], ids)
         np.testing.assert_array_equal(ref["sample_id"][loc], ids)
-        rays = {k: ref[k][loc] for k in ("cameras", "uv")}
-        points = RayIntersections(rays, surface.base, cam, tr, surface).points(reference)
+        rays = {k: ref[k] for k in ("cameras", "uv")}
+        full = RayIntersections(rays, surface.base, cam, tr, surface).points(reference)
+        np.savez_compressed(out / "reference.npz", **ref, reconstructed=full.cpu().numpy())
+        points = full[loc]
         field.update(
             points=xyz,
             normals=normals,

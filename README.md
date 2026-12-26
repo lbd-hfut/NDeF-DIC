@@ -2,26 +2,34 @@
 
 **Multi-view digital image correlation for continuous 3D displacement measurement**
 
-[Interactive demo · 交互算例](https://lbd-hfut.github.io/NDeF-DIC/) · [Displacement atlas · 位移图集 PDF](docs/NDeF-DIC.pdf) · [Run the six cases](#run-the-six-cases) · [MIT license](LICENSE)
+[Interactive demo · 交互算例](https://lbd-hfut.github.io/NDeF-DIC/) · [Surface and displacement atlas · 形貌与位移图集 PDF](docs/NDeF-DIC.pdf) · [Run the six cases](#run-the-six-cases) · [MIT license](LICENSE)
 
 NDeF-DIC reconstructs a continuous reference surface from calibrated speckle images and fits a single displacement field in world coordinates. The six synthetic measurements below use the same smooth, low-spatial-frequency deformation on five specimens. The rough sleeve is measured both around its circumference and from one side.
 
-本项目从标定后的多视角散斑图像重建连续参考曲面，求解三维位移场。交互页面可以旋转试件、切换相机、查看参考帧和变形帧。PDF 按算例展示三个分量的真值、求解值和有符号误差。
+本项目从标定后的多视角散斑图像重建连续参考曲面，求解三维位移场。交互页面可以旋转试件、切换相机、查看参考帧和变形帧。点击「参考形貌」可以查看当前算例的真值与重建曲面。PDF 还展示三个位移分量及其有符号误差。
 
 [![Estimated W displacement for six measurements with full, interior and boundary vector RMSE](docs/figures/overview.png)](docs/NDeF-DIC.pdf)
 
+## Reference surfaces
+
+[![Ground truth and reconstructed reference surfaces in front and oblique views for all six measurements](docs/figures/surfaces.png)](docs/NDeF-DIC.pdf)
+
+Each row shows a front view and an oblique view (43° azimuth, 28° elevation). Within each pair, ground truth is on the left and the NDeF-DIC reconstruction on the right. [The renderer](demo/surfaces.py) estimates normals independently from the two sets of 3D coordinates. Lighting and physical scale are shared within each row. Shading shows orientation.
+
+The position RMSE uses the original 3D coordinate differences at corresponding reference samples. The surface panels cover points visible to at least two qualifying cameras in the reference frame. Displacement additionally requires two common views in both frames. Select a surface page below for a full-size comparison with a 20 mm scale bar.
+
 ## Explore a measurement
 
-The [viewer](https://lbd-hfut.github.io/NDeF-DIC/) shows the **input** geometry, visibility and speckle images. Drag to rotate, scroll to zoom, then select a camera and switch frames. The [PDF](docs/NDeF-DIC.pdf) shows the **solved** fields. The viewer also works offline by opening [docs/index.html](docs/index.html) after cloning the repository.
+The [viewer](https://lbd-hfut.github.io/NDeF-DIC/) shows the camera layout, speckle images and matching reference surface comparison. Drag to rotate, scroll to zoom, then select a camera and switch frames. The [PDF](docs/NDeF-DIC.pdf) shows the **solved** fields. The viewer also works offline by opening [docs/index.html](docs/index.html) after cloning the repository.
 
-| Specimen | Camera layout | PDF pages |
-| --- | --- | ---: |
-| 随机凹凸筒 · Rough sleeve | [Surround](https://lbd-hfut.github.io/NDeF-DIC/#rough_sleeve/around) | 2–3 |
-| 随机凹凸筒 · Rough sleeve | [One side](https://lbd-hfut.github.io/NDeF-DIC/#rough_sleeve/side) | 4 |
-| 高斯峰谷面 · Gaussian sheet | [One side](https://lbd-hfut.github.io/NDeF-DIC/#gaussian_sheet/side) | 5 |
-| 环面 · Torus | [One side](https://lbd-hfut.github.io/NDeF-DIC/#torus/side) | 6 |
-| 七孔加强座 · Seven-hole mount | [One side](https://lbd-hfut.github.io/NDeF-DIC/#perforated_mount/side) | 7 |
-| 扭转叶片 · Twisted blade | [One side](https://lbd-hfut.github.io/NDeF-DIC/#twisted_blade/side) | 8 |
+| Specimen | Camera layout | Displacement pages | Surface page |
+| --- | --- | ---: | ---: |
+| 随机凹凸筒 · Rough sleeve | [Surround](https://lbd-hfut.github.io/NDeF-DIC/#rough_sleeve/around) | 2–3 | [9](docs/figures/surface-rough_sleeve-around.png) |
+| 随机凹凸筒 · Rough sleeve | [One side](https://lbd-hfut.github.io/NDeF-DIC/#rough_sleeve/side) | 4 | [10](docs/figures/surface-rough_sleeve-side.png) |
+| 高斯峰谷面 · Gaussian sheet | [One side](https://lbd-hfut.github.io/NDeF-DIC/#gaussian_sheet/side) | 5 | [11](docs/figures/surface-gaussian_sheet-side.png) |
+| 环面 · Torus | [One side](https://lbd-hfut.github.io/NDeF-DIC/#torus/side) | 6 | [12](docs/figures/surface-torus-side.png) |
+| 七孔加强座 · Seven-hole mount | [One side](https://lbd-hfut.github.io/NDeF-DIC/#perforated_mount/side) | 7 | [13](docs/figures/surface-perforated_mount-side.png) |
+| 扭转叶片 · Twisted blade | [One side](https://lbd-hfut.github.io/NDeF-DIC/#twisted_blade/side) | 8 | [14](docs/figures/surface-twisted_blade-side.png) |
 
 ### Reading the maps
 
@@ -69,10 +77,11 @@ For your own measurements, supply `cameras.npz` and matching grayscale pairs `im
 
 Use the [camera generator](demo/specimens.py) as the schema. For N cameras store `K` and `R` as N × 3 × 3, `t` and `camera_centers` as N × 3, `distortion` as N × 5 zeros and `cam_names` as N Unicode strings. The convention is `X_camera = R @ X_world + t`. Without simulator data, output positions are the reconstructed anchors.
 
+- `reference.npz` stores the full reference region and reconstructed coordinates in mm for benchmark cases.
 - `field.npz` contains `reconstructed` and `displacement` in mm and the finite prediction mask `valid`. Benchmark fields also include `truth`, `points`, `sample_id`, `normals` and `edge`.
 - `metrics.json` records sample counts, elapsed time and, for the demos, vector RMSE in µm.
 - `base.npz`, `stereo.npz` and `models.pt` keep fitted geometry, stereo support and network weights locally.
 
-The repository includes the [scene generator](demo/), lossless WebP input frames and compact scene data for the viewer, plus the report and its two preview figures. Generated numerical fields, weights and run directories are excluded from version control.
+The repository includes the [scene generator](demo/), lossless WebP input frames and compact scene data for the viewer, plus the report and its preview figures. Generated numerical fields, weights and run directories are excluded from version control.
 
 Run `python -m pytest -q` for the numerical tests. To regenerate the atlas from six completed cases, run `python demo/report.py results/six results/six/report`.

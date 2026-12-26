@@ -66,4 +66,7 @@ Thumbs.db
 !docs/NDeF-DIC.pdf
 !docs/figures/overview.png
 !docs/figures/torus.png
+!docs/figures/surfaces.png
+!docs/figures/surface-*-side.png
+!docs/figures/surface-rough_sleeve-around.png
 !docs/assets/*/*/images/cam_*/00[12].webp

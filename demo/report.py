@@ -1,4 +1,4 @@
-"""Render the six displacement fields produced by python -m ndef_dic."""
+"""Render the reference surfaces and displacement fields produced by python -m ndef_dic."""
 
 import argparse
 from pathlib import Path
@@ -203,6 +203,130 @@ def sheet(pdf, key, d, out, back=False):
     plt.close(fig)
 
 
+def reference_pages(pdf, root, fields, out):
+    from surfaces import comparison
+
+    gallery = plt.figure(figsize=(12, 15))
+    text(gallery, 0.035, 0.973, "NDeF-DIC     /     REFERENCE SURFACES", 14, TEAL, "bold")
+    for x, label in [(0.356, "Front"), (0.774, "Oblique")]:
+        text(gallery, x, 0.943, label, 16, NAVY, "bold", "center")
+    for j in range(4):
+        text(
+            gallery,
+            0.255 + j * 0.206,
+            0.92,
+            ["Ground truth", "NDeF-DIC"][j % 2],
+            12,
+            TEXT,
+            "bold",
+            "center",
+        )
+    for i, (key, d) in enumerate(fields.items()):
+        print("Rendering", key, flush=True)
+        path = root / key / "reference.npz"
+        paired = True
+        if path.exists():
+            with np.load(path) as ref:
+                if "reconstructed" in ref:
+                    paired = False
+                    p, r = ref["points"], ref["reconstructed"]
+                    loc = np.searchsorted(ref["sample_id"], d["sample_id"])
+                    np.testing.assert_array_equal(ref["sample_id"][loc], d["sample_id"])
+                    np.testing.assert_allclose(r[loc], d["reconstructed"], equal_nan=True)
+        if paired:
+            p, r = d["points"], d["reconstructed"]
+        valid = np.isfinite(r).all(1)
+        rmse = 1000 * np.sqrt(np.mean(np.sum((p[valid] - r[valid]) ** 2, axis=1)))
+        images, scale = comparison(p, r)
+        fig = plt.figure(figsize=(11, 11.7))
+        text(fig, 0.052, 0.961, "NDeF-DIC     /     REFERENCE SURFACE", 10, TEAL, "bold")
+        text(fig, 0.052, 0.92, CASES[key], 23, NAVY, "bold")
+        region = "paired" if paired else "reference"
+        text(
+            fig,
+            0.052,
+            0.883,
+            f"3D position RMSE   {rmse:.2f} µm     /     {valid.sum():,} of {len(p):,} {region} samples     /     Matched orthographic views",
+            11,
+            TEXT,
+        )
+        for x, label in [(0.317, "Ground truth"), (0.742, "NDeF-DIC")]:
+            text(fig, x, 0.835, label, 15, NAVY, "bold", "center")
+        y = 0.776 - i * 0.144
+        name = CASES[key].split("   /")[0]
+        text(gallery, 0.027, y + 0.083, name, 10, NAVY, "bold")
+        text(
+            gallery,
+            0.027,
+            y + 0.065,
+            "Surround" if key.endswith("around") else "One side",
+            10,
+            TEXT,
+        )
+        text(gallery, 0.027, y + 0.038, f"{rmse:.2f} µm", 12, TEAL, "bold")
+        for row, view in enumerate(["Front", "Oblique"]):
+            bottom = 0.467 - 0.367 * row
+            fig.text(
+                0.058,
+                bottom + 0.17,
+                view,
+                ha="center",
+                va="center",
+                rotation=90,
+                fontsize=14,
+                color=TEAL,
+                fontweight="bold",
+            )
+            for col, img in enumerate(images[row]):
+                for plot, box in [
+                    (fig, [0.133 + 0.425 * col, bottom, 0.368, 0.346]),
+                    (gallery, [0.17 + 0.206 * (2 * row + col), y, 0.17, 0.136]),
+                ]:
+                    ax = plot.add_axes(box)
+                    ax.imshow(img, origin="lower", interpolation="lanczos")
+                    ax.axis("off")
+        length = 20 * scale / images[0][0].shape[0] * 0.368
+        fig.add_artist(
+            plt.Line2D(
+                [0.055, 0.055 + length],
+                [0.074, 0.074],
+                transform=fig.transFigure,
+                lw=2.4,
+                color=NAVY,
+            )
+        )
+        text(fig, 0.066 + length, 0.074, "20 mm", 10, NAVY, "bold")
+        text(
+            fig,
+            0.052,
+            0.047,
+            "Front view along −Z. Oblique view from 43° azimuth and 28° elevation. All four panels use the same physical scale.",
+            10,
+            TEXT,
+        )
+        text(
+            fig,
+            0.052,
+            0.023,
+            "Shading is computed independently from each point set. Gaps indicate missing support. RMSE uses the original 3D coordinates.",
+            10,
+            TEXT,
+        )
+        fig.savefig(out / "figures" / ("surface-" + key.replace("/", "-") + ".png"), dpi=150)
+        pdf.savefig(fig, dpi=155)
+        plt.close(fig)
+    text(
+        gallery,
+        0.027,
+        0.028,
+        "Values are 3D position RMSEs. Each row uses a common scale and lighting. The single-sided views show only measured regions.",
+        11,
+        TEXT,
+    )
+    gallery.savefig(out / "figures/surfaces.png", dpi=150)
+    plt.close(gallery)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
@@ -215,13 +339,17 @@ def main():
     (args.output / "figures").mkdir(exist_ok=True, parents=True)
     with PdfPages(
         args.output / "NDeF-DIC.pdf",
-        metadata={"Title": "NDeF-DIC | 3D displacement", "Author": "NDeF-DIC"},
+        metadata={
+            "Title": "NDeF-DIC | Reference surfaces and 3D displacement",
+            "Author": "NDeF-DIC",
+        },
     ) as pdf:
         overview(pdf, fields, args.output)
         for key, d in fields.items():
             sheet(pdf, key, d, args.output)
             if key.endswith("around"):
                 sheet(pdf, key, d, args.output, True)
+        reference_pages(pdf, args.results, fields, args.output)
 
 
 if __name__ == "__main__":

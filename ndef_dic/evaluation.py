@@ -29,7 +29,7 @@ def region(gt, mask_name="reference"):
     return xyz[mask], mesh["normals"][mask], mask, distance
 
 
-def reference(case, out, cam):
+def reference(case, cam):
     gt = case / "ground_truth"
     p, n, mask, d = region(gt)
     usable = np.load(gt / "visibility.npz")["ref_usable"][:, mask]
@@ -53,7 +53,6 @@ def reference(case, out, cam):
         "distance_mm": d,
         "sample_id": np.flatnonzero(mask),
     }
-    np.savez_compressed(out / "reference.npz", **values)
     return values
 
 
