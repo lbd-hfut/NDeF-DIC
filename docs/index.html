@@ -10,8 +10,44 @@ canvas{touch-action:none}nav,header,.row{flex-wrap:wrap}header h1{margin:0 auto 
 @media(max-width:850px){main{grid-template-columns:1fr;gap:10px}body{font-size:14px;padding:16px}h1{font-size:21px}button,select,a{padding:6px 9px}header small{width:100%}#cams button{min-width:34px;min-height:34px}}
 #surface{margin-top:22px}#surface img{aspect-ratio:auto;height:auto;max-width:940px;margin:0 auto;background:white}
 #surface p{color:#405c70;margin:0 15px 12px}#goSurface{color:white;background:#096e68}
+#models{background:white;margin:12px 0 16px}
+#models .row,#surface .row{gap:8px}
+#models .row h2,#surface .row h2{margin-right:auto}
+#models small{margin-right:12px}
+#models button,.mode{padding:5px 12px;font-size:14px}
+#modelGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:0 15px 14px}
+#modelGrid button{display:flex;flex-direction:column;align-items:center;gap:4px;background:white;border:1px solid #e2eaee;padding:9px 4px 7px;min-width:0}
+#modelGrid button[aria-pressed=true]{border:2px solid #087c75;padding:8px 3px 6px;background:#f0faf9;font-weight:600;color:#05635e}
+#modelGrid button:hover{border-color:#087c75}
+#modelGrid img{aspect-ratio:1;height:clamp(91px,9vw,144px);background:white;mix-blend-mode:multiply}
+#modelDialog{border:1px solid #c5d5da;border-radius:14px;width:min(96vw,1080px);color:#13364e}
+#modelDialog::backdrop{background:#102739aa}
+.dual{display:grid;grid-template-columns:1fr 1fr;text-align:center}
+.dual img{aspect-ratio:1;background:white;max-height:65vh}
+#surface img{max-width:1160px}
+#surface img.shaded{max-width:920px}
+#surface p{line-height:1.65}
+#shapeTitle{flex:1 0 auto}
+#shapeLink{display:block;background:white;border:0;padding:0;cursor:zoom-in}
+@media(max-width:740px){
+ body{padding:10px}#modelGrid{grid-template-columns:repeat(6,minmax(0,1fr));padding:0 9px 10px;gap:6px}
+ #models .row small{order:5;width:100%}#modelGrid button{font-size:13px;grid-column:span 2}#modelGrid button:nth-child(4){grid-column:2 / span 2}
+ #models .row,.row{padding:10px}#shapeTitle{flex-basis:100%}
+ #models .row h2{width:100%}
+ #models button,.mode{padding:5px 8px}#surface p{font-size:13px;margin:0 10px 7px}
+ .dual{grid-template-columns:1fr}
+}
 </style>
-<header id="top"><h1>NDeF-DIC　/　试件与相机</h1><small>理论针孔相机　·　1440 × 1080　·　相机中心距原点 480 mm</small><button id="goSurface">参考形貌 ↓</button><a href="NDeF-DIC.pdf">形貌与位移 PDF</a><a href="https://github.com/lbd-hfut/NDeF-DIC">GitHub</a></header>
+<header id="top"><h1>NDeF-DIC　/　试件与相机</h1><small>理论针孔相机　·　1440 × 1080　·　相机中心距原点 480 mm</small><button id="goSurface">形貌与误差 ↓</button><a href="NDeF-DIC.pdf">形貌与位移 PDF</a><a href="https://github.com/lbd-hfut/NDeF-DIC">GitHub</a></header>
+<section id="models">
+<div class="row"><h2>完整试件</h2><small>仿真几何 · 选择试件查看相机布置和测量结果</small>
+<button id="modelFront">正视</button><button id="modelOblique">斜视</button><button id="inspect">查看双视图</button></div>
+<div id="modelGrid"></div>
+</section>
+<dialog id="modelDialog" aria-labelledby="modelTitle">
+<div class="row"><h2 id="modelTitle"></h2><button id="closeModel">关闭</button></div>
+<div class="dual"><div><img id="frontView" alt="完整试件正视图">正视</div><div><img id="obliqueView" alt="完整试件斜视图">斜视</div></div>
+</dialog>
 <nav><select id="spec" aria-label="试件"></select><button id="ring">环绕布置</button><button id="side">单侧布置</button><button id="ref">参考帧</button><button id="def">变形帧</button><button id="zoom">放大试件</button><button id="reset">复位</button></nav>
 <main>
 <section><div class="row"><h2>材料点与相机方位</h2><label><input id="roi" type="checkbox" checked>只看测量面</label><small>拖动旋转，滚轮缩放</small></div>
@@ -19,13 +55,17 @@ canvas{touch-action:none}nav,header,.row{flex-wrap:wrap}header h1{margin:0 auto 
 <div class="row"><small>合格视角数 <i class="chip" style="background:#9caeba"></i>0 <i class="chip" style="background:#ce5935"></i>1 <i class="chip" style="background:#d4a245"></i>2 <i class="chip" style="background:#008579"></i>≥ 3</small></div></section>
 <section><div class="row"><h2 id="title"></h2><a id="raw" target="_blank" rel="noopener">打开无损散斑图</a></div>
 <img id="frame" alt="试件散斑图像"><nav id="cams"></nav></section></main>
-<div id="stats"></div><footer>左图显示 60,000 个按面积抽取的材料点，橙色相机对应右图。视角计数要求无遮挡且入射余弦大于 0.45。覆盖率按整个试件表面统计。上方展示仿真输入，参考形貌见下方，位移及误差见 PDF。</footer>
+<div id="stats"></div><footer>方位图显示 60,000 个按面积抽取的材料点，橙色相机对应当前散斑图。视角计数要求无遮挡且入射余弦大于 0.45。覆盖率按整个试件表面统计。下方只展示参考帧可测区域。位移及其误差见 PDF。</footer>
 <section id="surface">
-<div class="row"><h2 id="shapeTitle">参考形貌</h2><a id="openShape" target="_blank" rel="noopener">查看大图</a></div>
-<p>左列为真值，右列为 NDeF-DIC 重建。上排正视，下排斜视（方位角 43°，仰角 28°）。四图同尺度、同光照，标尺为 20 mm。</p>
-<p>此图固定展示参考帧可测区，随试件和相机布置切换。位置 RMSE 统计三维坐标误差，明暗反映表面朝向。</p>
-<img id="shape" alt="参考曲面真值与重建的正视和斜视对照" width="1650" height="1755">
-<div class="row"><button id="backTop">↑ 切换试件</button><a href="figures/surfaces.png" target="_blank" rel="noopener">六组形貌总览</a></div>
+<div class="row"><h2 id="shapeTitle">参考形貌</h2>
+<button class="mode" id="quant">形貌与误差</button><button class="mode" id="satin">立体外观</button>
+<a id="openShape" target="_blank" rel="noopener">查看大图</a></div>
+<div id="quantGuide"><p>每排从左到右为真值、NDeF-DIC 重建、有符号法向误差。正视和斜视共用世界坐标 Z 色标（mm）。无测量支持的区域留白。</p>
+<p>误差沿真值法向为红，反向为蓝，±2 μm 内接近白色。色标在 ±100 μm 饱和，法向 RMSE 按未截断的有效点误差计算。</p></div>
+<div id="satinGuide" hidden><p>左列为真值，右列为 NDeF-DIC 重建。四图同尺度、同光照，标尺为 20 mm。明暗反映表面朝向，位置 RMSE 统计三维坐标误差。</p></div>
+<p>上排正视，下排斜视（方位角 43°，仰角 28°）。这里固定展示参考帧，切换试件或布置可查看其他算例。</p>
+<a id="shapeLink" target="_blank" rel="noopener"><img id="shape" alt="参考形貌与误差" width="2100" height="1650"></a>
+<div class="row"><button id="backTop">↑ 切换试件</button><a href="figures/surfaces.png" target="_blank" rel="noopener">六组立体外观</a><a href="figures/surface-maps.png" target="_blank" rel="noopener">六组形貌与误差</a></div>
 </section>
 <script src="assets/scenes.js"></script>
 <script>
@@ -73,12 +113,8 @@ function draw(){
 function update(){
  const s=data[scene],entry=s.rigs.find(r=>r.layout===rig)||s.rigs[0];
  rig=entry.layout;centers=entry.C;
- const shape='figures/surface-'+s.name+'-'+rig+'.png';
- if(el('shape').getAttribute('src')!==shape){
-  el('shapeTitle').textContent=s.label+' · '+entry.scope+' / 参考形貌';
-  el('shape').alt=s.label+' · '+entry.scope+'参考形貌真值和重建对照';
-  el('shape').src=el('openShape').href=shape
- }
+ updateShape();
+ [...el('modelGrid').children].forEach((button,i)=>button.setAttribute('aria-pressed',String(i===scene)));
  el('spec').value=scene;
  if(location.protocol.startsWith('http'))history.replaceState(null,'','#'+s.name+'/'+rig);
  el('ring').hidden=!s.rigs.some(r=>r.layout==='around');
@@ -91,8 +127,54 @@ function update(){
  el('stats').textContent=s.kind+'测量面 · '+entry.scope+'　·　当前帧双目及以上覆盖 '+pct(2)+'　·　三目及以上覆盖 '+pct(3)+'　·　两帧共用至少两台相机 '+entry.both.toFixed(2)+'%';
  draw();
 }
-data.forEach((s,i)=>el('spec').add(new Option(s.label,i)));
-el('spec').onchange=e=>{scene=+e.target.value;if(data[scene].rigs.length===1){rig='side';cam=6}update()};
+let shaded=false;
+function active(id,on){
+ el(id).classList.toggle('sel',on);
+ el(id).setAttribute('aria-pressed',String(on))
+}
+function updateShape(){
+ const s=data[scene],entry=s.rigs.find(r=>r.layout===rig);
+ const src='figures/'+(shaded?'surface-':'maps-')+s.name+'-'+rig+'.png';
+ const title=s.label+' · '+entry.scope+' / 参考形貌';
+ active('quant',!shaded);active('satin',shaded);
+ el('quantGuide').hidden=shaded;el('satinGuide').hidden=!shaded;
+ el('shapeTitle').textContent=title;
+ const img=el('shape');
+ if(img.getAttribute('src')!==src){
+  img.alt=title+(shaded?'立体外观':'真值、重建与有符号法向误差');
+  img.classList.toggle('shaded',shaded);
+  img.width=shaded?1650:2100;img.height=shaded?1755:1650;
+  img.src=el('openShape').href=el('shapeLink').href=src
+ }
+}
+el('quant').onclick=()=>{shaded=false;updateShape()};
+el('satin').onclick=()=>{shaded=true;updateShape()};
+function choose(i){
+ scene=i;
+ if(data[scene].rigs.length===1){rig='side';cam=6}
+ update()
+}
+const modelURL=(i,view)=>'assets/specimens/'+data[i].name+'-'+view+'.webp';
+data.forEach((s,i)=>{
+ el('spec').add(new Option(s.label,i));
+ const button=document.createElement('button'),img=document.createElement('img');
+ img.alt='';button.append(img,s.label);button.onclick=()=>choose(i);
+ el('modelGrid').append(button)
+});
+function showModels(view){
+ active('modelFront',view==='front');active('modelOblique',view==='oblique');
+ [...el('modelGrid').children].forEach((button,i)=>button.firstChild.src=modelURL(i,view))
+}
+el('modelFront').onclick=()=>showModels('front');
+el('modelOblique').onclick=()=>showModels('oblique');
+el('inspect').onclick=()=>{
+ el('modelTitle').textContent=data[scene].label+' / 完整仿真试件';
+ el('frontView').src=modelURL(scene,'front');el('obliqueView').src=modelURL(scene,'oblique');
+ el('modelDialog').showModal()
+};
+el('closeModel').onclick=()=>el('modelDialog').close();
+showModels('oblique');
+el('spec').onchange=e=>choose(+e.target.value);
 el('roi').onchange=draw;
 el('goSurface').onclick=()=>el('surface').scrollIntoView();
 el('backTop').onclick=()=>el('top').scrollIntoView();

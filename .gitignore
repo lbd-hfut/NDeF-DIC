@@ -70,3 +70,8 @@ Thumbs.db
 !docs/figures/surface-*-side.png
 !docs/figures/surface-rough_sleeve-around.png
 !docs/assets/*/*/images/cam_*/00[12].webp
+!docs/figures/surface-maps.png
+!docs/figures/maps-*-side.png
+!docs/figures/maps-rough_sleeve-around.png
+!docs/assets/specimens/*-front.webp
+!docs/assets/specimens/*-oblique.webp

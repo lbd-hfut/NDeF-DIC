@@ -327,6 +327,146 @@ def reference_pages(pdf, root, fields, out):
     plt.close(gallery)
 
 
+def surface_map_pages(pdf, root, fields, out):
+    from shape_maps import LEVELS, error_palette, views
+
+    colors = error_palette()
+    fig_all = plt.figure(figsize=(18, 18))
+    text(fig_all, 0.023, 0.975, "NDeF-DIC     /     REFERENCE SURFACE MAPS", 18, TEAL, "bold")
+    text(
+        fig_all,
+        0.023,
+        0.948,
+        "World Z in mm    /    Signed normal error in µm    /    Each row shares a height scale. All errors share one scale.",
+        13,
+        TEXT,
+    )
+    names = ["Ground truth", "NDeF-DIC", "Normal error"]
+    for j, name in enumerate(["Front", "Oblique"]):
+        center = 0.317 + j * 0.407
+        text(fig_all, center, 0.914, name, 18, NAVY, "bold", "center")
+        for x, title in zip([center - 0.13, center, center + 0.13], names):
+            text(fig_all, x, 0.89, title, 12, TEXT, "bold", "center")
+    text(fig_all, 0.946, 0.89, "Z (mm)", 11, TEXT, "bold", "center")
+    for i, (key, d) in enumerate(fields.items()):
+        path = root / key / "reference.npz"
+        data = d
+        if path.exists():
+            with np.load(path) as src:
+                if "reconstructed" in src and "normals" in src:
+                    data = dict(src)
+        region = "paired" if data is d else "reference"
+        rows, _scale, height, error = views(
+            data["points"], data["reconstructed"], data["normals"], key.endswith("around")
+        )
+        valid = np.isfinite(error)
+        rmse = np.sqrt(np.mean(error[valid] ** 2))
+        above = np.count_nonzero(abs(error[valid]) > 100)
+        print(
+            f"{key} | {valid.sum()} {region} | normal RMSE {rmse:.4f} um | {above} above limit",
+            flush=True,
+        )
+        fig = plt.figure(figsize=(14, 11))
+        text(fig, 0.043, 0.966, "NDeF-DIC     /     REFERENCE SURFACE MAPS", 11, TEAL, "bold")
+        text(fig, 0.043, 0.923, CASES[key], 23, NAVY, "bold")
+        text(
+            fig,
+            0.043,
+            0.882,
+            f"Normal RMSE   {rmse:.2f} µm     /     {valid.sum():,} of {len(error):,} {region} samples     /     {above:,} beyond ±100 µm",
+            12,
+            TEXT,
+        )
+        centers = [0.209, 0.509, 0.809]
+        for x, label in zip(centers, names):
+            text(fig, x, 0.839, label, 15, NAVY, "bold", "center")
+        y = 0.807 - i * 0.132
+        text(fig_all, 0.02, y + 0.026, CASES[key].split("   /")[0], 11, NAVY, "bold")
+        text(
+            fig_all, 0.02, y + 0.006, "Surround" if key.endswith("around") else "One side", 11, TEXT
+        )
+        text(fig_all, 0.02, y - 0.023, f"{rmse:.2f} µm", 14, TEAL, "bold")
+        for j, (row, label) in enumerate(zip(rows, ["Front", "Oblique"])):
+            mid = 0.656 - j * 0.346
+            fig.text(
+                0.044,
+                mid,
+                label,
+                ha="center",
+                va="center",
+                rotation=90,
+                fontsize=14,
+                color=TEAL,
+                fontweight="bold",
+            )
+            for col, img in enumerate(row):
+                for plot, xc, yc, width in [
+                    (fig, centers[col], mid, 0.26),
+                    (fig_all, 0.187 + j * 0.407 + col * 0.13, y, 0.129),
+                ]:
+                    h = width * plot.get_figwidth() / plot.get_figheight()
+                    ax = plot.add_axes([xc - width / 2, yc - h / 2, width, h])
+                    ax.imshow(img, origin="lower", interpolation="nearest")
+                    ax.axis("off")
+        lo, hi = height.norm.vmin, height.norm.vmax
+        fig_all.colorbar(
+            height,
+            cax=fig_all.add_axes([0.93, y - 0.047, 0.009, 0.094]),
+            ticks=np.linspace(lo, hi, 4),
+            format="%.1f",
+            extend="both",
+        ).ax.tick_params(labelsize=10)
+        text(fig, 0.083, 0.129, "World Z  /  mm", 11, NAVY, "bold")
+        text(fig, 0.49, 0.129, "Signed normal error  /  µm", 11, NAVY, "bold")
+        fig.colorbar(
+            height,
+            cax=fig.add_axes([0.083, 0.097, 0.326, 0.016]),
+            orientation="horizontal",
+            ticks=np.linspace(lo, hi, 5),
+            format="%.1f",
+            extend="both",
+        )
+        fig.colorbar(
+            colors,
+            cax=fig.add_axes([0.49, 0.097, 0.457, 0.016]),
+            orientation="horizontal",
+            ticks=LEVELS,
+            extend="both",
+        ).ax.tick_params(labelsize=9)
+        text(
+            fig,
+            0.043,
+            0.041,
+            "Red indicates a positive offset along the reference normal. Blue indicates the opposite. Limits affect colours only.",
+            11,
+            TEXT,
+        )
+        text(
+            fig,
+            0.043,
+            0.019,
+            "The oblique view uses 43° azimuth and 28° elevation. Both views show the same world Z and normal error."
+            + (" Pink marks missing solutions." if not valid.all() else ""),
+            10,
+            TEXT,
+        )
+        fig.savefig(out / "figures" / ("maps-" + key.replace("/", "-") + ".png"), dpi=150)
+        pdf.savefig(fig, dpi=165)
+        plt.close(fig)
+    text(fig_all, 0.022, 0.059, "Signed normal error  /  µm", 13, NAVY, "bold")
+    text(fig_all, 0.022, 0.035, "Row values give normal RMSE.", 11, TEXT)
+    fig_all.colorbar(
+        colors,
+        cax=fig_all.add_axes([0.253, 0.051, 0.675, 0.014]),
+        orientation="horizontal",
+        ticks=LEVELS,
+        extend="both",
+    ).ax.tick_params(labelsize=11)
+    fig_all.savefig(out / "figures/surface-maps.png", dpi=150)
+    pdf.savefig(fig_all, dpi=150)
+    plt.close(fig_all)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
@@ -350,6 +490,7 @@ def main():
             if key.endswith("around"):
                 sheet(pdf, key, d, args.output, True)
         reference_pages(pdf, args.results, fields, args.output)
+        surface_map_pages(pdf, args.results, fields, args.output)
 
 
 if __name__ == "__main__":

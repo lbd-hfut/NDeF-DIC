@@ -26,7 +26,7 @@ def geometry(x):
     return normals, np.clip(radius, *np.percentile(radius, [10, 90]))
 
 
-def render(q, n, r, size):
+def discs(q, n, r, size):
     """Depth-test finite tangent discs, blending normals only within the visible layer."""
     n = np.where(n[:, 2:] < 0, -n, n)
     # At grazing incidence give each disc at least a subpixel footprint.
@@ -58,6 +58,11 @@ def render(q, n, r, size):
                 (1 - d2[i, j]).astype("f4"),
             )
         )
+    return depth, pixels, n
+
+
+def render(q, n, r, size):
+    depth, pixels, n = discs(q, n, r, size)
     acc = np.zeros((3, size**2))
     for idx, src, z, w in pixels:
         w = w**2 * np.exp(-np.maximum(0, depth[idx] - z) / 0.55)
@@ -65,6 +70,13 @@ def render(q, n, r, size):
             acc[k] += np.bincount(idx, weights=w * n[src, k], minlength=size**2)
     hit = np.isfinite(depth)
     view = unit(acc[:, hit].T)
+    rgb = np.full((size**2, 3), 255, np.uint8)
+    rgb[hit] = shade(view)
+    return rgb.reshape(size, size, 3)
+
+
+def shade(view):
+    """Shared satin teal finish for measured samples and specimen previews."""
     light = unit(np.array([-0.54, 0.69, 0.54]))
     half = unit(light + np.array([0, 0, 1]))
     diffuse = np.maximum(0, view @ light)
@@ -75,9 +87,7 @@ def render(q, n, r, size):
         np.array([16, 52, 74]) + np.outer(diffuse, [75, 138, 129]) + np.outer(fill, [25, 44, 52])
     )
     color += np.outer(gloss, [96, 65, 46]) + np.outer(rim, [36, 47, 41])
-    rgb = np.full((size**2, 3), 255, np.uint8)
-    rgb[hit] = np.clip(color, 0, 255)
-    return rgb.reshape(size, size, 3)
+    return np.clip(color, 0, 255).astype(np.uint8)
 
 
 def comparison(truth, recovered, size=600):
